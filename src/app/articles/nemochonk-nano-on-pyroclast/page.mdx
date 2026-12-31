@@ -1,0 +1,60 @@
+import { ArticleLayout } from '@/components/ArticleLayout'
+import { CaturraSpecs } from '@/components/CaturraSpecs'
+
+export const article = {
+  author: 'Jussi Hallila',
+  date: '2026-12-31',
+  title: 'Local LLMs on Caturra: NemoChonk Nano with Pyroclast',
+  description:
+    'Finding the right inference engine for Mistral’s NemoChonk Nano and building the custom software that makes the local setup useful.',
+}
+
+export const metadata = {
+  title: article.title,
+  description: article.description,
+}
+
+export default function Layout({ children }) {
+  return <ArticleLayout article={article}>{children}</ArticleLayout>
+}
+
+In my [earlier post about running local models](/articles/frontier-models-on-local-boxes) I set up [Strata](https://github.com/Niko1221/Strata) with Qwen3.8-Flash-Next on Caturra, the old Ryzen 5 3600 in the closet. That worked well enough that I have kept using it, but the local-model rabbit hole has no bottom.
+
+Everyone in the local LLM world has been waiting on Qwen4 releases. Alibaba has been the one lab that has historically pushed out the best usable models for local users. That said, people who got into the game before the great GPU shortage will probably say that DeepSeek is _the one_ at the moment. (Yes, DeepSeek is super close to locally runnable now, and it's good.) The surprise came from France. Mistral pushed out a NemoChonk line of preview models, and the nano model seemed to do well in benchmarks for its size. I definitely wanted to move on to that.
+
+The local llm space is currently as much about models as it is about inference engines. Nvidia GPUs have their own engines, AMD their own. Some (like Strata) are trying to support both companies + add in some support for unified memory boxes as well. Llama.cpp keeps churning away in its corner as the base for everythin and everyone, serving ~all models and implementing only industry standardized architecture changes and approaches, but doing that knowing some models will take a hit to the speed. Andrej Karpathy said back in the day (like over a year ago already, things move fast) that the only true, non-benchmaxxed benchmark for models is the "vibes" on /r/localllama. I think the same can be said for inference engines as well, though since hardware differs so much, it's probably worth it to just try them out.
+
+So that's what I did with nemochonk nano, I wanted to find the best inference engine that can run on my hardware and wow, there is a good amount of them.
+
+## Setting up your local LLM
+
+I believe that when running models locally, it means that there should be a separate instance dedicated to the model running chugging away somehwere in the corner. In my case it's in the closer and the setup I have serves the whole household quite well. I also have a fairly powerful gaming machine which is actually better specced than my "Caturra" box, but running models on the same instance as I'm doing work with is eating a lot of resources. I feel a dedicated compute is a better option. Whether it's 9070 with a Ryzen 5 3600 like mine or a Strix Halo box or a frankenbuild with V100s or V620s or MI50s. Exposing an endpoint from the box over LAN (or with Tailscale/CloudFlare tunnels/similar over the internet) is in my opinion the way to go.
+
+How the process of setting up an LLM nowadays goes has changed. At least for me. On my local boxes I rarely touch the config files or settings and rather let the models themselves figure it out. First runs with Qwen-Flash-Next I was using Claude Opus/Sonnet models to tweak my box to gain the best possible speed out from my Strata instance. With the latest releases early December 2026, that doesn't seem to be possible anymore due to defective models from Anthropic so I've moved to use Deepseek4.1-flash and qwen-flash-next (well, nemochonk nano now) itself.
+
+The research work, figuring out what Localllama is vibing about, still lands on the meat brain and keeping up with possible inference engines takes a bit of dedication. Trying them out, when you know that they exist, doesn't. I've honed down the scientific process down to 2 steps now (setting up connectivity and initial instructions on what is running where, how I want it to run, how I want it exposed and where it's used omitted :) . Step 1: Ask the LLM to test a repo, paste a link to the repo. Tell it also to scan the repo to see if it's actually valid. Step 2: Tell the LLM to tweak the F out of the engine and try to push as many tokens out of the model as possible without sacrificing quality. Of course 2 steps is lying since a lot of the gruntwork is already done and we can follow the steps taken on previous attempts but tinkering with these things has dwindled down to a lunchtime prompt and afternoon coffee session of seeing which one to choose. As long as betterbench looks good, that is the way to go.
+
+## Nemochonk Nano 95B-A7B and Pyroclast
+
+The model du jour at the end of 2026 for me is Nemochonk Nano from French Mistral. Excellent model and the perfect size for <CaturraSpecs />. And it's European which usually means that it works better on languages other than English or Chinese.
+
+Since my machine is AMD based, I wasn't able to run it on Basalt, which seems to be the current frontrunner for Nvidia GPUs. Initially I tried it on Strata, since my Qwen-Flash-Next was running on that pretty nicely. I wasn't happy with the numbers so I started my hunt for a new inference engine. For AMD, there are a few options. These vibecoded engines pop out like shrooms during rain and fade away quite fast if they don't get traction. Some of them are just tweaks and optimizations of more known engines tailored to a very specific hardware combo or workload target. My attempts included Strata, Radiance, Saber, Avalon, Maya and I did research on few other. Then I found [Pyroclast](https://github.com/AlienTekOrigin/Pyroclast), which was targeting AMD cards specifically. Attempting that gave me the best speed, so I've now settled on running my nemochonk on that.
+
+What do I get with it on <CaturraSpecs />?
+
+It reads prompts at 2,600 to 3,800 tokens per second, writes at 60 to 90 depending on how much context it carries. Pretty good. These speeds are something I can work with.
+
+The missing piece of a full local, non-subscription, LLM future is the possibility to multitask on these. It'll come, I'm sure of it.
+
+I could write down the steps to set it up and instructions on how to use it, but I don't think that is something that needs to be done anymore for technical blogposts. The LLM is the only one that reads it, and it will not source it from here.
+
+
+## Making custom supporting software
+
+I still want to keep my model options open, so I have both Qwen-flash-next and Qwen4-35b-a3b ready to go on my Caturra box. Currently running them simultaneously is not possible because of the way the model is loaded. To swap models around, I have setup a bunch of scripts, exposed to my HomeAssistant dashboard as widgets, that allow me to restart the engine to another model. I use it rarely, but I hope to figure out a more seamless solution to do it in the future. In front of everything, I'm exposing my models via LiteLLM, a "lightweight" (Python...) LLM gateway that allows me to use different engines and point to different models more easily.
+
+Additionally I've vibecoded a dashboard to reveal the models and speed I'm getting just to keep an eye out if we are dropping below comfortable speeds for some reason.
+
+I think this is the interesting part about software in the future. Local models will get better and agentic workflows can slowly start moving towards those instead of cloud models. Local, extremely tailored, software will become a household thing. We are seeing it with the inference engines, we are seeing it with other useful once-off tools.
+
+
